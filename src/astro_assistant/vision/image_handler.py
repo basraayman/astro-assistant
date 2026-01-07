@@ -1,12 +1,15 @@
 """Image handling for astrophotography files (FITS, TIFF, PNG)."""
 
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 from PIL import Image
+
+if TYPE_CHECKING:
+    from astro_assistant.vision.metadata import AstroMetadata
 
 
 @dataclass
@@ -20,12 +23,13 @@ class ImageInfo:
     channels: int
     bit_depth: int
     is_linear: bool  # Whether data appears to be linear (unstretched)
+    metadata: "AstroMetadata | None" = None  # Astrophotography-specific metadata
 
 
 class AstroImageHandler:
     """Handler for loading and preprocessing astrophotography images."""
 
-    SUPPORTED_FORMATS = {".fits", ".fit", ".fts", ".tiff", ".tif", ".png", ".jpg", ".jpeg"}
+    SUPPORTED_FORMATS = {".fits", ".fit", ".fts", ".xisf", ".tiff", ".tif", ".png", ".jpg", ".jpeg"}
 
     def __init__(self, temp_dir: Path | None = None):
         """Initialize the image handler.
@@ -55,6 +59,8 @@ class AstroImageHandler:
 
         if suffix in {".fits", ".fit", ".fts"}:
             return self._load_fits(path)
+        elif suffix == ".xisf":
+            return self._load_xisf(path)
         else:
             return self._load_standard(path)
 
@@ -110,6 +116,57 @@ class AstroImageHandler:
             )
 
             return data.astype(np.float32), info
+
+    def _load_xisf(self, path: Path) -> tuple[np.ndarray, ImageInfo]:
+        """Load a PixInsight XISF file."""
+        try:
+            import xisf
+        except ImportError:
+            raise ImportError("xisf is required for XISF files: pip install xisf")
+
+        from astro_assistant.vision.metadata import extract_xisf_metadata
+
+        # Read XISF file using class-based API
+        xisf_obj = xisf.XISF(str(path))
+        data = xisf_obj.read_image(0)  # Returns channels_last format (H, W, C) by default
+
+        if data is None:
+            raise ValueError(f"No image data found in XISF file: {path}")
+
+        # Handle different data arrangements (already in H, W, C format from read_image)
+        if len(data.shape) == 2:
+            # Grayscale
+            channels = 1
+        elif len(data.shape) == 3:
+            channels = data.shape[2]
+        else:
+            raise ValueError(f"Unexpected data shape: {data.shape}")
+
+        # Determine bit depth from dtype
+        bit_depth = data.dtype.itemsize * 8
+        if np.issubdtype(data.dtype, np.floating):
+            bit_depth = 32
+
+        # Check if data appears linear
+        is_linear = self._check_if_linear(data)
+
+        height, width = data.shape[:2]
+
+        # Extract astrophotography metadata
+        metadata = extract_xisf_metadata(path)
+
+        info = ImageInfo(
+            path=path,
+            format="XISF",
+            width=width,
+            height=height,
+            channels=channels,
+            bit_depth=bit_depth,
+            is_linear=is_linear,
+            metadata=metadata,
+        )
+
+        return data.astype(np.float32), info
 
     def _load_standard(self, path: Path) -> tuple[np.ndarray, ImageInfo]:
         """Load a standard image format (TIFF, PNG, JPG)."""

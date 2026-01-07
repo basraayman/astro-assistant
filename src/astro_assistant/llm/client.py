@@ -1,19 +1,40 @@
 """LM Studio API client for vision and text models."""
 
 import base64
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterator
 
 from openai import OpenAI
 
 
+def _get_default_host() -> str:
+    """Get default host from environment or use localhost."""
+    return os.environ.get("ASTRO_LM_HOST", "localhost")
+
+
+def _get_default_port() -> int:
+    """Get default port from environment or use 1234."""
+    port_str = os.environ.get("ASTRO_LM_PORT", "1234")
+    try:
+        return int(port_str)
+    except ValueError:
+        return 1234
+
+
 @dataclass
 class LMStudioConfig:
-    """Configuration for LM Studio connection."""
+    """Configuration for LM Studio connection.
 
-    host: str = "localhost"
-    port: int = 1234
+    Configuration priority (highest to lowest):
+    1. Explicit parameters passed to constructor
+    2. Environment variables (ASTRO_LM_HOST, ASTRO_LM_PORT)
+    3. Default values (localhost:1234)
+    """
+
+    host: str = field(default_factory=_get_default_host)
+    port: int = field(default_factory=_get_default_port)
     timeout: float = 120.0
 
     @property
@@ -57,14 +78,20 @@ class LMStudioClient:
         Returns:
             Complete response text, or iterator of chunks if streaming.
         """
+        # Auto-detect model if not specified
+        if not model:
+            models = self.list_models()
+            if not models:
+                raise RuntimeError("No models loaded in LM Studio")
+            model = models[0]
+
         kwargs = {
             "messages": messages,
+            "model": model,
             "temperature": temperature,
             "max_tokens": max_tokens,
             "stream": stream,
         }
-        if model:
-            kwargs["model"] = model
 
         response = self.client.chat.completions.create(**kwargs)
 

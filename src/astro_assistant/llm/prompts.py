@@ -48,6 +48,52 @@ ASTRO_VISION_PROMPT = """Analyze this astrophotography image for:
 
 Be specific and actionable in your recommendations."""
 
+# Context-aware vision prompt with metadata
+ASTRO_VISION_PROMPT_WITH_CONTEXT = """## Image Context (from file metadata):
+{context}
+
+## Analysis Request:
+
+Analyze this astrophotography image for:
+
+1. **Target Verification**
+   - Does the image match the expected target from metadata?
+   - Are there any other notable objects in the field?
+
+2. **Technical Assessment**
+   - **Noise levels**: Background noise, color noise, banding artifacts
+   - **Star quality**: Shape, halos, diffraction spikes, bloating, color fringing
+   - **Sharpness**: Detail in nebulosity/galaxy structure, over/under-processed
+   - **Color balance**: Natural star colors, color cast issues
+   - **Dynamic range**: Clipped highlights, crushed shadows
+   - **Gradients**: Light pollution gradients, vignetting
+
+3. **Processing Stage Estimate**
+   - Is this linear or stretched data?
+   - What processing has likely been applied?
+
+4. **Improvement Suggestions**
+   - What specific processing steps would benefit this image?
+   - In what order should they be applied?
+   - Are there any issues that need immediate attention?
+
+Be specific and actionable in your recommendations, referencing PixInsight tools where applicable."""
+
+
+def build_vision_prompt(metadata_context: str | None = None) -> str:
+    """Build the appropriate vision prompt with or without metadata context.
+
+    Args:
+        metadata_context: Formatted metadata string, or None for default prompt.
+
+    Returns:
+        The prompt string to use for vision analysis.
+    """
+    if metadata_context:
+        return ASTRO_VISION_PROMPT_WITH_CONTEXT.format(context=metadata_context)
+    return ASTRO_VISION_PROMPT
+
+
 # Prompt for workflow questions
 WORKFLOW_PROMPT = """Answer this astrophotography processing question based on best practices:
 

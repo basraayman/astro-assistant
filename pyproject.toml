@@ -2,7 +2,6 @@
 name = "astro-assistant"
 version = "0.1.0"
 description = "Local AI assistant for astrophotography processing guidance"
-readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     # LLM & Embeddings
@@ -10,23 +9,29 @@ dependencies = [
     "chromadb>=0.4.0",            # Vector database
 
     # Document Processing
-    "openai-whisper>=20231117",   # Whisper transcription
     "pymupdf>=1.23.0",            # PDF extraction
     "python-pptx>=0.6.21",        # PowerPoint extraction
 
     # Image Handling
     "astropy>=6.0.0",             # FITS file support
+    "xisf>=0.9.0",                # PixInsight XISF format
     "pillow>=10.0.0",             # Image processing
     "numpy>=1.26.0",              # Array operations
 
+    # Configuration
+    "pyyaml>=6.0",                # YAML sidecar files
+
     # Interface
-    "typer[all]>=0.9.0",          # CLI framework
+    "typer>=0.9.0",               # CLI framework
     "rich>=13.0.0",               # Terminal formatting
 ]
 
 [project.optional-dependencies]
 web = [
     "gradio>=4.0.0",              # Web UI
+]
+transcription = [
+    "mlx-whisper>=0.1.0",         # Apple Silicon optimized Whisper
 ]
 training = [
     "mlx>=0.5.0",                 # Apple Silicon ML

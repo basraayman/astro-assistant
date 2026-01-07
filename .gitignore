@@ -55,5 +55,19 @@ Thumbs.db
 
 # Secrets
 .env
+.env.*
 *.pem
 *.key
+
+# Testing & Coverage
+.coverage
+htmlcov/
+.pytest_cache/
+.hypothesis/
+
+# Logs
+*.log
+logs/
+
+# Jupyter
+.ipynb_checkpoints/

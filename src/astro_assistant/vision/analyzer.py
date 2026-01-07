@@ -4,8 +4,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from astro_assistant.llm.client import LMStudioClient, LMStudioConfig
-from astro_assistant.llm.prompts import ASTRO_VISION_PROMPT, COMPARISON_PROMPT
+from astro_assistant.llm.prompts import ASTRO_VISION_PROMPT, COMPARISON_PROMPT, build_vision_prompt
 from astro_assistant.vision.image_handler import AstroImageHandler
+from astro_assistant.vision.metadata import AstroMetadata
+from astro_assistant.vision.sidecar import SidecarContext, load_sidecar, parse_sidecar
 
 
 @dataclass
@@ -16,6 +18,9 @@ class AnalysisResult:
     analysis: str
     model_used: str | None
     prepared_image_path: Path
+    metadata: AstroMetadata | None = None
+    sidecar: SidecarContext | None = None
+    context_sent: str | None = None  # The context string sent to the model
 
 
 class AstroImageAnalyzer:
@@ -41,6 +46,7 @@ class AstroImageAnalyzer:
         image_path: str | Path,
         question: str | None = None,
         use_default_prompt: bool = True,
+        sidecar_path: str | Path | None = None,
     ) -> AnalysisResult:
         """Analyze an astrophotography image.
 
@@ -48,23 +54,55 @@ class AstroImageAnalyzer:
             image_path: Path to the image file.
             question: Optional specific question about the image.
             use_default_prompt: If True and no question provided, use standard analysis prompt.
+            sidecar_path: Optional explicit path to a sidecar YAML file.
 
         Returns:
             AnalysisResult with the analysis text and metadata.
         """
         image_path = Path(image_path)
 
-        # Prepare image (stretch if needed, convert to PNG)
+        # Load image data and metadata
+        _, image_info = self.image_handler.load(image_path)
+        metadata = image_info.metadata
+
+        # Load sidecar file - explicit path takes precedence over auto-detection
+        if sidecar_path:
+            sidecar_path = Path(sidecar_path)
+            if sidecar_path.exists():
+                sidecar = parse_sidecar(sidecar_path)
+            else:
+                sidecar = None
+        else:
+            sidecar = load_sidecar(image_path)
+
+        # Prepare image for vision (stretch if needed, convert to PNG)
         prepared_path = self.image_handler.prepare_for_vision(image_path)
 
-        # Build the prompt
+        # Build combined context from metadata and sidecar
+        context_parts = []
+        if metadata:
+            metadata_str = metadata.to_context_string()
+            if metadata_str and metadata_str != "No metadata available":
+                context_parts.append(metadata_str)
+        if sidecar:
+            sidecar_str = sidecar.to_context_string()
+            if sidecar_str:
+                context_parts.append(sidecar_str)
+
+        combined_context = "\n\n".join(context_parts) if context_parts else None
+
         if question:
             if use_default_prompt:
-                prompt = f"{ASTRO_VISION_PROMPT}\n\nAdditional question: {question}"
+                base_prompt = build_vision_prompt(combined_context)
+                prompt = f"{base_prompt}\n\nAdditional question: {question}"
             else:
-                prompt = question
+                # For custom questions, still include context if available
+                if combined_context:
+                    prompt = f"## Image Context:\n{combined_context}\n\n{question}"
+                else:
+                    prompt = question
         else:
-            prompt = ASTRO_VISION_PROMPT
+            prompt = build_vision_prompt(combined_context)
 
         # Send to vision model
         analysis = self.client.analyze_image(
@@ -78,6 +116,9 @@ class AstroImageAnalyzer:
             analysis=analysis,
             model_used=self.vision_model,
             prepared_image_path=prepared_path,
+            metadata=metadata,
+            sidecar=sidecar,
+            context_sent=combined_context,
         )
 
     def quick_check(self, image_path: str | Path) -> str:
